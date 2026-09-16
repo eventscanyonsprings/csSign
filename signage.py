@@ -175,7 +175,9 @@ class WeatherDashboard:
         # Photo wall (main black area at 0,0 1600x940, behind blue bars)
         # Source of truth is playlist.json: [{filename, start_date, end_date}].
         # start/end are YYYY-MM-DD; null on either side = unbounded side.
-        # Re-read every photo_rescan_seconds (default 5 min).
+        # playlist.json mtime is checked each photo loop; a change triggers
+        # an instant reload. photo_rescan_seconds (default 5 min) remains as
+        # a backup for date-window changes when the file is untouched.
         self.photo_rect = pygame.Rect(*PHOTO_AREA)
         self.images_dir = resolve_path(config.get("images_dir", "images"))
         self.playlist_file = config.get("playlist_file", PLAYLIST_FILENAME)
@@ -191,7 +193,9 @@ class WeatherDashboard:
         self.photo_surface = None
         self.last_photo_update = 0.0
         self.last_photo_scan = 0.0
+        self.playlist_mtime = None  # stored on startup; checked each photo loop
         self.scan_photo_files()
+        self.playlist_mtime = self._playlist_mtime()
         self.last_photo_scan = time.time()
         self.update_photo(force=True)
         
@@ -359,6 +363,13 @@ class WeatherDashboard:
 
     # --- PHOTO WALL (playlist.json cycling in 0,0 1600x940) ---
 
+    def _playlist_mtime(self):
+        """Return playlist.json mtime, or None if missing/unreadable."""
+        try:
+            return os.path.getmtime(self.playlist_file)
+        except OSError:
+            return None
+
     def scan_photo_files(self):
         """Re-read playlist.json and build the date-filtered file list.
 
@@ -456,13 +467,18 @@ class WeatherDashboard:
     def update_photo(self, force=False, rescan=False):
         """Advance to next image when timer elapses.
 
-        Playlist re-read only happens every photo_rescan_seconds
-        (default 5 min) so cycling stays cheap; playlist edits and
-        date-window changes take effect on the next rescan.
+        At the start of the photo loop the playlist.json mtime is checked:
+        if it changed since startup/last scan the playlist is reloaded.
+        The photo_rescan_seconds timer remains as a backup so date-window
+        changes still take effect even when the file is untouched.
         Pass rescan=True to force a re-read now.
         """
+        current_mtime = self._playlist_mtime()
+        if current_mtime != self.playlist_mtime:
+            rescan = True
         if rescan or (not force and time.time() - self.last_photo_scan > self.photo_rescan):
             self.scan_photo_files()
+            self.playlist_mtime = self._playlist_mtime()
             self.last_photo_scan = time.time()
         if not self.photo_files:
             self.photo_surface = None
@@ -640,6 +656,7 @@ class WeatherDashboard:
     def paint_office_hours(self):
         """Bottom of right panel: Management Hours, centered to sidebar."""
         lines = [
+            (self.font_bus_dir, "REGULAR", GRAY),
             (self.font_bus_dir, "MANAGEMENT HOURS", GRAY),
             (self.font_bus_sub, "Mon, Thu, Fri  8am - 5pm", WHITE),
         ]
