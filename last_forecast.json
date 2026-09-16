@@ -1,0 +1,47 @@
+{
+  "saved_at": "2026-09-15T20:25:47",
+  "location": "Mississauga, Ontario, Canada",
+  "current_temp_c": 23.3,
+  "forecast": [
+    {
+      "date_iso": "2026-09-15",
+      "date_label": "Tue Sep 15",
+      "avgtemp_c": 19.3,
+      "desc": "Overcast",
+      "icon_url": "https://cdn.weatherapi.com/weather/128x128/day/122.png",
+      "icon_file": "day_122.png"
+    },
+    {
+      "date_iso": "2026-09-16",
+      "date_label": "Wed Sep 16",
+      "avgtemp_c": 20.6,
+      "desc": "Overcast",
+      "icon_url": "https://cdn.weatherapi.com/weather/128x128/day/122.png",
+      "icon_file": "day_122.png"
+    },
+    {
+      "date_iso": "2026-09-17",
+      "date_label": "Thu Sep 17",
+      "avgtemp_c": 18.6,
+      "desc": "Overcast",
+      "icon_url": "https://cdn.weatherapi.com/weather/128x128/day/122.png",
+      "icon_file": "day_122.png"
+    },
+    {
+      "date_iso": "2026-09-18",
+      "date_label": "Fri Sep 18",
+      "avgtemp_c": 16.1,
+      "desc": "Overcast",
+      "icon_url": "https://cdn.weatherapi.com/weather/128x128/day/122.png",
+      "icon_file": "day_122.png"
+    },
+    {
+      "date_iso": "2026-09-19",
+      "date_label": "Sat Sep 19",
+      "avgtemp_c": 13.1,
+      "desc": "Overcast",
+      "icon_url": "https://cdn.weatherapi.com/weather/128x128/day/122.png",
+      "icon_file": "day_122.png"
+    }
+  ]
+}

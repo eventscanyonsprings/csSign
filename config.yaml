@@ -1,0 +1,13 @@
+api_key: "a82907931d3f4e3b94b175524260909"
+location: "Mississauga, Ontario, Canada"
+days: 5
+cache_file: "last_forecast.json"
+icons_dir: "weather_icons"
+forecast_interval_minutes: 30
+images_dir: "images"
+playlist_file: "playlist.json"
+photo_interval_seconds: 10
+photo_rescan_seconds: 300
+miway_stops: ["1055", "1063"]
+miway_limit: 2
+miway_interval_seconds: 180

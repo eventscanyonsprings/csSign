@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Signage Control Panel</title>
+  <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+  <link id="theme-link" rel="stylesheet" href="{{ url_for('static', filename='css/theme-original.css') }}">
+  <!-- Swap themes: theme-original.css | theme-dark.css | theme-minimal.css | theme-broadcast.css | theme-black.css -->
+</head>
+<body>
+  <div class="container">
+    <h2>Signage Content Manager</h2>
+    
+    <div class="nav">
+      <button onclick="switchTab('list')">🖼️ Image Playlist</button>
+      <button class="primary" onclick="switchTab('text')">➕ Add Text Slide</button>
+      <label style="margin-left:auto; display:flex; align-items:center; gap:6px; font-size:0.9em;">
+        🎨 Theme:
+        <select id="theme-select" onchange="setTheme(this.value)" style="padding:8px; border-radius:4px;">
+          <option value="theme-original">Original Light</option>
+          <option value="theme-dark">Dark Mode</option>
+          <option value="theme-minimal">Minimal SaaS</option>
+          <option value="theme-broadcast">Broadcast Console</option>
+          <option value="theme-black">Pure Black</option>
+        </select>
+      </label>
+    </div>
+
+    <!-- PLAYLIST VIEW -->
+    <div id="view-list" class="view-panel">
+      <div class="playlist-toolbar" style="margin-bottom: 15px; display: flex; justify-content: space-between;">
+        <input type="file" id="upload-input" accept="image/*" style="display:none" onchange="uploadImage(event)">
+        <button onclick="document.getElementById('upload-input').click()">📤 Upload Image</button>
+        <div class="thumbsize-group" title="Thumbnail size">
+          <span>🔍 Thumb:</span>
+          <button onclick="setThumbSize('S', this)">S</button>
+          <button onclick="setThumbSize('M', this)" class="active">M</button>
+          <button onclick="setThumbSize('L', this)">L</button>
+          <button onclick="setThumbSize('XL', this)">XL</button>
+        </div>
+        <button class="primary" onclick="saveOrder()">💾 Save Order & Schedules</button>
+      </div>
+      <div style="font-size: 0.85em; color: #666; margin-bottom: 10px;">Tip: click any thumbnail for a full-size preview (click ✕ or press Esc to close).</div>
+      <div id="playlist-container"></div>
+    </div>
+
+    <!-- TEXT SLIDE EDITOR VIEW -->
+    <div id="view-text" class="view-panel hidden">
+      <h3>Create Text Slide</h3>
+      <div class="editor-layout">
+        <div class="editor-controls">
+          <div class="field">
+            <label>Text Message</label>
+            <textarea id="text-input" rows="4" oninput="renderCanvas()">Welcome to our Office!</textarea>
+          </div>
+          <div class="field">
+            <label>Background Color</label>
+            <input type="color" id="bg-color" value="#2d6c9e" onchange="renderCanvas()">
+          </div>
+          <div class="field">
+            <label>Text Color</label>
+            <input type="color" id="text-color" value="#ffffff" onchange="renderCanvas()">
+          </div>
+          <div class="field">
+            <label>Font Size</label>
+            <input type="range" id="font-size" min="30" max="150" value="80" oninput="renderCanvas()">
+          </div>
+          <hr>
+          <div class="field">
+            <label>Start Date (Optional)</label>
+            <input type="date" id="start-date">
+          </div>
+          <div class="field">
+            <label>End Date (Optional)</label>
+            <input type="date" id="end-date">
+          </div>
+          <button class="primary" onclick="saveTextSlide()">Save to Playlist</button>
+          <button onclick="switchTab('list')">Cancel</button>
+        </div>
+
+        <div class="editor-preview">
+          <label>Live Preview (1600 x 940)</label>
+          <canvas id="preview-canvas" width="1600" height="940"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let playlistData = [];
+    let sortableInstance = null;
+
+    function switchTab(tab) {
+      document.getElementById('view-list').classList.toggle('hidden', tab !== 'list');
+      document.getElementById('view-text').classList.toggle('hidden', tab !== 'text');
+      if (tab === 'text') renderCanvas();
+    }
+
+    async function loadPlaylist() {
+      const res = await fetch('/api/playlist');
+      playlistData = await res.json();
+      renderPlaylist();
+    }
+
+    function renderPlaylist() {
+      const container = document.getElementById('playlist-container');
+      container.innerHTML = '';
+      
+      playlistData.forEach((item, index) => {
+        const row = document.createElement('div');
+        row.className = 'item-row';
+        row.dataset.index = index;
+        row.innerHTML = `
+          <div class="item-info">
+            <span>:::</span>
+            <img src="/images/${item.filename}" loading="lazy" title="Click to enlarge" onclick="openLightbox('${item.filename}')">
+            <div class="item-meta">
+              <strong class="item-name">${item.filename}</strong>
+              <div class="dates">
+                <label><span>Start:</span> <input type="date" value="${item.start_date || ''}" onchange="updateDate(${index}, 'start_date', this.value)"></label>
+                <label><span>End:</span> <input type="date" value="${item.end_date || ''}" onchange="updateDate(${index}, 'end_date', this.value)"></label>
+              </div>
+            </div>
+          </div>
+          <div class="row-actions">
+            <button class="btn-archive" onclick="archiveItem('${item.filename}')">📦 Archive</button>
+            <button class="btn-delete" onclick="deleteItem('${item.filename}')">🗑️</button>
+          </div>
+        `;
+        container.appendChild(row);
+      });
+
+      if (sortableInstance) sortableInstance.destroy();
+      sortableInstance = new Sortable(container, { animation: 150 });
+    }
+
+    function updateDate(index, field, value) {
+      playlistData[index][field] = value || null;
+    }
+
+    async function saveOrder() {
+      const rows = document.querySelectorAll('#playlist-container .item-row');
+      const newOrder = Array.from(rows).map(row => {
+        const oldIndex = row.dataset.index;
+        return playlistData[oldIndex];
+      });
+
+      await fetch('/api/playlist', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newOrder)
+      });
+      alert('Playlist updated successfully!');
+      loadPlaylist();
+    }
+
+    async function uploadImage(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const formData = new FormData();
+      formData.append('file', file);
+
+      await fetch('/api/upload', { method: 'POST', body: formData });
+      loadPlaylist();
+    }
+
+    async function deleteItem(filename) {
+      if (!confirm('Delete this image?')) return;
+      await fetch('/api/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filename })
+      });
+      loadPlaylist();
+    }
+
+    async function archiveItem(filename) {
+      if (!confirm(`Archive "${filename}"?\n\nIt will be moved to images/archive/ (removed from the playlist) so you can move it back later if needed.`)) return;
+      const res = await fetch('/api/archive', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filename })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert('Archive failed: ' + (data.error || res.status));
+        return;
+      }
+      loadPlaylist();
+    }
+
+    /* 16:9 Canvas Text Renderer */
+    function renderCanvas() {
+      const canvas = document.getElementById('preview-canvas');
+      const ctx = canvas.getContext('2d');
+      const text = document.getElementById('text-input').value;
+      const bgColor = document.getElementById('bg-color').value;
+      const textColor = document.getElementById('text-color').value;
+      const fontSize = document.getElementById('font-size').value;
+
+      ctx.fillStyle = bgColor;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.fillStyle = textColor;
+      ctx.font = `bold ${fontSize}px Arial`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      // Basic Multi-line support
+      const lines = text.split('\n');
+      const lineHeight = fontSize * 1.2;
+      const startY = (canvas.height / 2) - ((lines.length - 1) * lineHeight / 2);
+
+      lines.forEach((line, i) => {
+        ctx.fillText(line, canvas.width / 2, startY + (i * lineHeight));
+      });
+    }
+
+    async function saveTextSlide() {
+      const canvas = document.getElementById('preview-canvas');
+      const dataUrl = canvas.toDataURL('image/png');
+      const startDate = document.getElementById('start-date').value;
+      const endDate = document.getElementById('end-date').value;
+
+      await fetch('/api/save-canvas', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          image: dataUrl,
+          start_date: startDate,
+          end_date: endDate
+        })
+      });
+
+      switchTab('list');
+      loadPlaylist();
+    }
+
+    // Set default start date to today
+    document.getElementById('start-date').value = new Date().toISOString().split('T')[0];
+    loadPlaylist();
+
+    /* Thumbnail S/M/L/XL size toggle (persisted in localStorage) */
+    const THUMB_SIZES = { S: 120, M: 220, L: 340, XL: 480 };
+    function setThumbSize(size, btn) {
+      const w = THUMB_SIZES[size] || THUMB_SIZES.M;
+      document.documentElement.style.setProperty('--thumb-w', w + 'px');
+      try { localStorage.setItem('thumbSize', size); } catch (e) {}
+      document.querySelectorAll('.thumbsize-group button').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+    }
+    (function restoreThumbSize() {
+      let saved = 'M';
+      try { saved = localStorage.getItem('thumbSize') || 'M'; } catch (e) {}
+      const btns = document.querySelectorAll('.thumbsize-group button');
+      const labels = { S: 0, M: 1, L: 2, XL: 3 };
+      setThumbSize(saved, btns[labels[saved] ?? 1]);
+    })();
+
+    /* Lightbox full-size preview */
+    function openLightbox(filename) {
+      document.getElementById('lightbox-img').src = '/images/' + filename;
+      document.getElementById('lightbox-caption').textContent = filename;
+      document.getElementById('lightbox').classList.remove('hidden');
+    }
+    function closeLightbox() {
+      document.getElementById('lightbox').classList.add('hidden');
+      document.getElementById('lightbox-img').src = '';
+    }
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeLightbox();
+    });
+
+    /* Theme switcher (persisted in localStorage) */
+    function setTheme(name) {
+      const link = document.getElementById('theme-link');
+      if (link) link.href = '/static/css/' + name + '.css';
+      try { localStorage.setItem('theme', name); } catch (e) {}
+      const sel = document.getElementById('theme-select');
+      if (sel && sel.value !== name) sel.value = name;
+    }
+    (function restoreTheme() {
+      let saved = 'theme-original';
+      try { saved = localStorage.getItem('theme') || 'theme-original'; } catch (e) {}
+      setTheme(saved);
+    })();
+  </script>
+  <!-- Full-size image preview overlay -->
+  <div id="lightbox" class="hidden" onclick="if (event.target.id === 'lightbox') closeLightbox()">
+    <button id="lightbox-close" onclick="closeLightbox()">✕</button>
+    <div>
+      <img id="lightbox-img" src="" alt="preview">
+      <div id="lightbox-caption"></div>
+    </div>
+  </div>
+</body>
+</html>
